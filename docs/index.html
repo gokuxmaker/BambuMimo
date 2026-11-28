@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mimo - Web Flasher & Installer</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #080d14;
+      --card-bg: #101a26;
+      --card-border: rgba(255, 255, 255, 0.08);
+      --green: #00f060;
+      --green-glow: rgba(0, 240, 96, 0.35);
+      --cyan: #00f0ff;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --input-bg: #162232;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 780px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 36px;
+    }
+
+    .brand-title {
+      font-size: 48px;
+      font-weight: 900;
+      letter-spacing: -1px;
+      margin-bottom: 8px;
+    }
+
+    .brand-title span.m-green {
+      color: var(--green);
+      text-shadow: 0 0 24px var(--green-glow);
+    }
+
+    .subtitle {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 540px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 16px;
+      padding: 28px;
+      margin-bottom: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    .card h2 {
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      color: #fff;
+    }
+
+    .install-section {
+      text-align: center;
+      padding: 36px 20px;
+      border: 2px dashed rgba(0, 240, 96, 0.3);
+      border-radius: 14px;
+      background: rgba(0, 240, 96, 0.03);
+    }
+
+    .install-section p {
+      color: var(--text-muted);
+      margin-bottom: 22px;
+      font-size: 15px;
+    }
+
+    /* ESP Web Tools Button Styling */
+    esp-web-install-button {
+      display: inline-block;
+    }
+
+    .btn-install {
+      background: var(--green);
+      color: #000;
+      font-size: 17px;
+      font-weight: 800;
+      padding: 14px 34px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 20px var(--green-glow);
+      transition: all 0.2s ease;
+    }
+
+    .btn-install:hover {
+      filter: brightness(1.15);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 26px rgba(0, 240, 96, 0.55);
+    }
+
+    .btn-install:active {
+      transform: translateY(1px);
+    }
+
+    .unsupported-box {
+      margin-top: 14px;
+      padding: 12px;
+      background: rgba(255, 68, 68, 0.12);
+      border: 1px solid rgba(255, 68, 68, 0.4);
+      border-radius: 8px;
+      color: #ff6b6b;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    /* Steps Grid */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .step-item {
+      background: var(--input-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .step-num {
+      display: inline-block;
+      width: 28px;
+      height: 28px;
+      line-height: 28px;
+      text-align: center;
+      background: rgba(0, 240, 96, 0.15);
+      color: var(--green);
+      border-radius: 50%;
+      font-weight: 800;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .step-item h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: #fff;
+    }
+
+    .step-item p {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Feature Pills */
+    .feature-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .feature-list li {
+      background: var(--input-bg);
+      border: 1px solid var(--card-border);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .feature-list li strong {
+      color: var(--green);
+    }
+
+    /* Download links */
+    .btn-link {
+      display: inline-block;
+      padding: 8px 16px;
+      background: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      margin-right: 8px;
+      margin-top: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .btn-link:hover {
+      border-color: var(--green);
+      color: #fff;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 30px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand-title"><span class="m-green">m</span>imo</div>
+      <p class="subtitle">1-Click Browser Web Flasher for Seeed Studio XIAO ESP32-S3 (1.47" JD9853A Touch Display)</p>
+    </header>
+
+    <!-- Main Flashing Card -->
+    <div class="card">
+      <h2>Web Serial Flasher</h2>
+      <div class="install-section">
+        <p>Connect your XIAO ESP32-S3 to your computer using a USB-C data cable, then click below to flash Mimo directly from your browser.</p>
+        
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" class="btn-install">Connect & Install Mimo</button>
+          <div slot="unsupported" class="unsupported-box">
+            <strong>Web Serial is not supported in this browser.</strong><br>
+            Please use <b>Google Chrome</b> or <b>Microsoft Edge</b> on desktop to flash directly over USB.
+          </div>
+        </esp-web-install-button>
+      </div>
+
+      <!-- Quick Steps -->
+      <div class="steps-grid">
+        <div class="step-item">
+          <div class="step-num">1</div>
+          <h3>Connect USB</h3>
+          <p>Plug your XIAO ESP32-S3 into your PC via USB-C. Ensure it is a data cable, not power-only.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">2</div>
+          <h3>Click Install</h3>
+          <p>Click "Connect & Install Mimo" above and select your device's COM port in the browser popup.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">3</div>
+          <h3>Enjoy Mimo</h3>
+          <p>Installation takes ~30 seconds. The screen will immediately boot with the Mimo avatar eyes!</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Features Card -->
+    <div class="card">
+      <h2>Included Features in v2.1.0</h2>
+      <ul class="feature-list">
+        <li><strong>Bambu Lab MQTT:</strong> Live 3D print progress, temps, and ETA for P1, X1, A1 series.</li>
+        <li><strong>Fluid Physics Eyes:</strong> 60+ FPS spring & damper eye animation with touch winking.</li>
+        <li><strong>Animated GIF Player:</strong> Upload and play custom GIFs on the 320x172 screen.</li>
+        <li><strong>No Delay Boot:</strong> Instant display startup with clean "mimo" intro transition.</li>
+        <li><strong>Web Dashboard:</strong> Full control panel for Wi-Fi, expression, colors, and OTA.</li>
+        <li><strong>OTA Updates:</strong> Wirelessly flash future updates directly over Wi-Fi without USB.</li>
+      </ul>
+    </div>
+
+    <!-- Troubleshooting & Direct Downloads -->
+    <div class="card">
+      <h2>Troubleshooting & Manual Downloads</h2>
+      <p style="font-size:14px;color:var(--text-muted);margin-bottom:14px;line-height:1.5">
+        If the device is not detected when clicking install, hold down the <b>BOOT</b> button on the back of the XIAO ESP32-S3 while plugging in the USB-C cable to put the chip into ROM download mode.
+      </p>
+
+      <div>
+        <a class="btn-link" href="mimo_factory_0x0000.bin" download>Download Complete Factory Image (0x0000)</a>
+        <a class="btn-link" href="firmware.bin" download>Download OTA Firmware Only</a>
+      </div>
+    </div>
+
+    <footer>
+      <p>Mimo - Smart Bambu 3D Companion. Open-source firmware for ESP32-S3.</p>
+    </footer>
+  </div>
+</body>
+</html>

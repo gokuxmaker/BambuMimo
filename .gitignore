@@ -1,0 +1,6 @@
+.pio/
+scratch/
+*.exe
+*.zip
+*.3mf
+*.log

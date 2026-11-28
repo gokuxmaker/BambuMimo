@@ -1,0 +1,13 @@
+{
+  "name": "Mimo - Smart Bambu 3D Companion",
+  "version": "2.1.0",
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        { "path": "mimo_factory_0x0000.bin", "offset": 0 }
+      ]
+    }
+  ]
+}
