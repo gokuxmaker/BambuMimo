@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mimo - Web Flasher & Installer</title>
+  <title>BambuMimo - Web Flasher</title>
   <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
   <style>
     :root {
@@ -42,7 +42,40 @@
 
     header {
       text-align: center;
-      margin-bottom: 36px;
+      margin-bottom: 30px;
+    }
+
+    /* Interactive Mimo Character OLED Screen */
+    .mimo-screen {
+      width: 184px;
+      height: 100px;
+      margin: 0 auto 18px;
+      background: #000000;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 28px rgba(0, 240, 96, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mimo-eye {
+      width: 42px;
+      height: 62px;
+      background: #ffffff;
+      border-radius: 14px;
+      box-shadow: 0 0 18px rgba(255, 255, 255, 0.28);
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), height 0.12s ease;
+      will-change: transform;
+    }
+
+    .mimo-eye.blink {
+      transform: scaleY(0.08) !important;
     }
 
     .brand-title {
@@ -58,11 +91,32 @@
     }
 
     .subtitle {
-      font-size: 16px;
+      font-size: 17px;
       color: var(--text-muted);
       max-width: 540px;
-      margin: 0 auto;
+      margin: 0 auto 16px;
       line-height: 1.5;
+    }
+
+    .repo-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 999px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+
+    .repo-pill:hover {
+      border-color: var(--green);
+      color: #fff;
+      box-shadow: 0 0 16px rgba(0, 240, 96, 0.2);
     }
 
     .card {
@@ -176,28 +230,6 @@
       line-height: 1.4;
     }
 
-    /* Feature Pills */
-    .feature-list {
-      list-style: none;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 10px;
-      margin-top: 12px;
-    }
-
-    .feature-list li {
-      background: var(--input-bg);
-      border: 1px solid var(--card-border);
-      padding: 10px 14px;
-      border-radius: 8px;
-      font-size: 13px;
-      color: var(--text);
-    }
-
-    .feature-list li strong {
-      color: var(--green);
-    }
-
     /* Download links */
     .btn-link {
       display: inline-block;
@@ -225,23 +257,42 @@
       font-size: 13px;
       color: var(--text-muted);
     }
+
+    footer a {
+      color: var(--green);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
+      <div class="mimo-screen" id="mimoScreen" title="Click to wink">
+        <div class="mimo-eye" id="eyeLeft"></div>
+        <div class="mimo-eye" id="eyeRight"></div>
+      </div>
       <div class="brand-title"><span class="m-green">m</span>imo</div>
-      <p class="subtitle"> Web Flasher for BambuMimo </p>
+      <p class="subtitle">Web Flasher for BambuMimo</p>
+      <a class="repo-pill" href="https://github.com/gokuxmaker/BambuMimo" target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+        View Code Repository
+      </a>
     </header>
 
     <!-- Main Flashing Card -->
     <div class="card">
       <h2>Web Serial Flasher</h2>
       <div class="install-section">
-        <p>Connect your XIAO ESP32-S3 to your computer using a USB-C data cable, then click below to flash Mimo directly from your browser.</p>
-        
+        <p>Connect your BambuMimo device to your computer using a USB-C data cable, then click below to flash directly from your browser.</p>
+
         <esp-web-install-button manifest="manifest.json">
-          <button slot="activate" class="btn-install">Connect & Install Mimo</button>
+          <button slot="activate" class="btn-install">Connect &amp; Install Mimo</button>
           <div slot="unsupported" class="unsupported-box">
             <strong>Web Serial is not supported in this browser.</strong><br>
             Please use <b>Google Chrome</b> or <b>Microsoft Edge</b> on desktop to flash directly over USB.
@@ -254,50 +305,82 @@
         <div class="step-item">
           <div class="step-num">1</div>
           <h3>Connect USB</h3>
-          <p>Plug your XIAO ESP32-S3 into your PC via USB-C. Ensure it is a data cable, not power-only.</p>
+          <p>Plug your device into your PC via USB-C. Ensure it is a data cable, not power-only.</p>
         </div>
         <div class="step-item">
           <div class="step-num">2</div>
           <h3>Click Install</h3>
-          <p>Click "Connect & Install Mimo" above and select your device's COM port in the browser popup.</p>
+          <p>Click "Connect &amp; Install Mimo" above and select your device's COM port in the browser popup.</p>
         </div>
         <div class="step-item">
           <div class="step-num">3</div>
           <h3>Enjoy Mimo</h3>
-          <p>Installation takes ~30 seconds. The screen will immediately boot with the Mimo avatar eyes!</p>
+          <p>Installation takes ~30 seconds. The screen will immediately boot with the Mimo avatar eyes.</p>
         </div>
       </div>
     </div>
 
-    <!-- Features Card -->
-    <div class="card">
-      <h2>Included Features in v2.1.0</h2>
-      <ul class="feature-list">
-        <li><strong>Bambu Lab MQTT:</strong> Live 3D print progress, temps, and ETA for P1, X1, A1 series.</li>
-        <li><strong>Fluid Physics Eyes:</strong> 60+ FPS spring & damper eye animation with touch winking.</li>
-        <li><strong>Animated GIF Player:</strong> Upload and play custom GIFs on the 320x172 screen.</li>
-        <li><strong>No Delay Boot:</strong> Instant display startup with clean "mimo" intro transition.</li>
-        <li><strong>Web Dashboard:</strong> Full control panel for Wi-Fi, expression, colors, and OTA.</li>
-        <li><strong>OTA Updates:</strong> Wirelessly flash future updates directly over Wi-Fi without USB.</li>
-      </ul>
-    </div>
-
     <!-- Troubleshooting & Direct Downloads -->
     <div class="card">
-      <h2>Troubleshooting & Manual Downloads</h2>
+      <h2>Troubleshooting &amp; Manual Downloads</h2>
       <p style="font-size:14px;color:var(--text-muted);margin-bottom:14px;line-height:1.5">
-        If the device is not detected when clicking install, hold down the <b>BOOT</b> button on the back of the XIAO ESP32-S3 while plugging in the USB-C cable to put the chip into ROM download mode.
+        If the device is not detected when clicking install, hold down the <b>BOOT</b> button while plugging in the USB-C cable to put the chip into download mode.
       </p>
 
       <div>
         <a class="btn-link" href="mimo_factory_0x0000.bin" download>Download Complete Factory Image (0x0000)</a>
         <a class="btn-link" href="firmware.bin" download>Download OTA Firmware Only</a>
+        <a class="btn-link" href="https://github.com/gokuxmaker/BambuMimo" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
       </div>
     </div>
 
     <footer>
-      <p>Mimo - Smart Bambu 3D Companion. Open-source firmware for ESP32-S3.</p>
+      <p>BambuMimo &mdash; Open-source firmware on <a href="https://github.com/gokuxmaker/BambuMimo" target="_blank" rel="noopener noreferrer">github.com/gokuxmaker/BambuMimo</a></p>
     </footer>
   </div>
+
+  <script>
+    (function () {
+      const screen = document.getElementById('mimoScreen');
+      const eyeL = document.getElementById('eyeLeft');
+      const eyeR = document.getElementById('eyeRight');
+
+      // Subtle cursor tracking for the character eyes
+      document.addEventListener('mousemove', function (e) {
+        const rect = screen.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = Math.max(-1, Math.min(1, (e.clientX - cx) / 320)) * 11;
+        const dy = Math.max(-1, Math.min(1, (e.clientY - cy) / 240)) * 7;
+        eyeL.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
+        eyeR.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
+      });
+
+      // Natural periodic blink
+      function scheduleBlink() {
+        const delay = 2400 + Math.random() * 2800;
+        setTimeout(function () {
+          eyeL.classList.add('blink');
+          eyeR.classList.add('blink');
+          setTimeout(function () {
+            eyeL.classList.remove('blink');
+            eyeR.classList.remove('blink');
+            scheduleBlink();
+          }, 130);
+        }, delay);
+      }
+      scheduleBlink();
+
+      // Click screen to wink
+      screen.addEventListener('click', function (e) {
+        const rect = screen.getBoundingClientRect();
+        const target = (e.clientX < rect.left + rect.width / 2) ? eyeL : eyeR;
+        target.classList.add('blink');
+        setTimeout(function () {
+          target.classList.remove('blink');
+        }, 220);
+      });
+    })();
+  </script>
 </body>
 </html>
