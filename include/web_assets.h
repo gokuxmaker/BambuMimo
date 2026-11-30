@@ -313,24 +313,6 @@ header{
   box-shadow:0 0 12px var(--green-glow);
 }
 
-/* Speed Pills */
-.speed-pills{display:flex;gap:6px;margin-top:12px}
-.speed-pill{
-  flex:1;
-  padding:8px 0;
-  text-align:center;
-  background:var(--input-bg);
-  border:1px solid var(--border);
-  border-radius:8px;
-  font-size:12px;
-  font-weight:700;
-  color:var(--muted);
-  cursor:pointer;
-  transition:all 0.15s;
-}
-.speed-pill:hover{color:#fff;border-color:var(--green)}
-.speed-pill.active{background:rgba(0,240,96,0.18);border-color:var(--green);color:var(--green);box-shadow:0 0 8px var(--green-glow)}
-
 /* Thermal Gauge */
 .temp-row{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,0.06)}
 .temp-row:last-child{border-bottom:none}
@@ -457,14 +439,6 @@ textarea{resize:vertical;min-height:65px}
 
       <div style="display:flex;justify-content:space-between;font-size:14px;color:var(--muted)">
         <span id="jobLayer">Layer: -- / --</span>
-        <span id="jobSpeedVal">Speed: Standard</span>
-      </div>
-
-      <div class="speed-pills">
-        <div class="speed-pill" id="spd1">Silent</div>
-        <div class="speed-pill active" id="spd2">Standard</div>
-        <div class="speed-pill" id="spd3">Sport</div>
-        <div class="speed-pill" id="spd4">Ludicrous</div>
       </div>
     </div>
 
@@ -547,65 +521,99 @@ textarea{resize:vertical;min-height:65px}
     <!-- Printer Connection Card -->
     <div class="card">
       <div class="card-header">
-        <h3>Bambu Cloud Connection (No LAN Mode Needed)</h3>
-        <span style="font-size:11px;color:var(--green)">TLS 8883</span>
+        <h3>Printer Connection Method</h3>
+        <span id="connModeTag" style="font-size:11px;color:var(--green)">HYBRID</span>
       </div>
 
-      <div style="display:flex;gap:8px;margin-bottom:12px">
-        <button type="button" class="btn secondary" id="methodTokenBtn" onclick="toggleCloudMethod('token')" style="flex:1">Paste Access Token</button>
-        <button type="button" class="btn secondary" id="methodLoginBtn" onclick="toggleCloudMethod('login')" style="flex:1">Account Login</button>
+      <div class="field">
+        <label>Connection Mode</label>
+        <select id="connModeSelect" onchange="changeConnMode(this.value)">
+          <option value="2">Hybrid (recommended)</option>
+          <option value="0">Cloud only</option>
+          <option value="1">Local only</option>
+        </select>
+        <p id="connModeDesc" style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45">
+          Hybrid (recommended): combines cloud and local data and automatically uses the better status path. Local camera snapshots remain available on supported printers.
+        </p>
       </div>
 
-      <!-- Token Method -->
-      <div id="cloudMethodToken">
+      <!-- Local LAN Settings (Hybrid & Local only) -->
+      <div id="localSection" style="border-top:1px solid rgba(255,255,255,0.06);padding-top:12px;margin-top:8px">
+        <label style="color:var(--cyan);margin-bottom:8px">Local Printer (LAN)</label>
         <div class="field">
-          <label>Bambu JWT Access Token</label>
-          <textarea id="cfgCloudToken" placeholder="Paste your Bambu Access Token (starts with eyJ...)"></textarea>
+          <label>Printer IP Address</label>
+          <input type="text" id="cfgLocalIp" placeholder="e.g. 192.168.1.71">
         </div>
         <div class="field">
-          <label>Cloud Region</label>
-          <select id="cfgCloudRegion">
-            <option value="us">Global / North America / Europe (us.mqtt.bambulab.com)</option>
-            <option value="cn">China (cn.mqtt.bambulab.com)</option>
-          </select>
+          <label>Printer Serial Number</label>
+          <input type="text" id="cfgLocalSerial" placeholder="e.g. 03900D641301285">
         </div>
-        <button class="btn" onclick="connectViaToken()" style="width:100%">Connect via Token</button>
+        <div class="field">
+          <label>LAN Access Code</label>
+          <input type="password" id="cfgLocalCode" placeholder="8-digit Access Code">
+        </div>
+        <button class="btn secondary" onclick="saveLocalConfig()" style="width:100%;margin-bottom:12px">Save Local Connection</button>
       </div>
 
-      <!-- Login Method -->
-      <div id="cloudMethodLogin" style="display:none">
-        <div class="field">
-          <label>Bambu Account Email</label>
-          <input type="text" id="cfgEmail" placeholder="your-bambu-email@example.com">
+      <!-- Cloud Settings (Hybrid & Cloud only) -->
+      <div id="cloudSection" style="border-top:1px solid rgba(255,255,255,0.06);padding-top:12px;margin-top:4px">
+        <label style="color:var(--green);margin-bottom:8px">Bambu Cloud</label>
+        <div style="display:flex;gap:8px;margin-bottom:12px">
+          <button type="button" class="btn secondary" id="methodTokenBtn" onclick="toggleCloudMethod('token')" style="flex:1">Paste Access Token</button>
+          <button type="button" class="btn secondary" id="methodLoginBtn" onclick="toggleCloudMethod('login')" style="flex:1">Account Login</button>
         </div>
-        <div class="field">
-          <label>Password</label>
-          <input type="password" id="cfgPassword" placeholder="Enter password">
-        </div>
-        <div class="field">
-          <label>Region</label>
-          <select id="cfgLoginRegion">
-            <option value="us">Global / North America / Europe</option>
-            <option value="cn">China</option>
-          </select>
-        </div>
-        <button class="btn" onclick="submitCloudLogin()" style="width:100%">Sign In & Connect</button>
-      </div>
 
-      <!-- 2FA Modal -->
-      <div id="verifyCodeBox" style="display:none;margin-top:12px;padding:12px;background:#0a1017;border-radius:10px;border:1px solid var(--border)">
-        <label style="color:var(--green)">Enter 6-Digit Email Verification Code</label>
-        <input type="text" id="cfgVerifyCode" placeholder="Enter code" style="margin-bottom:8px">
-        <button class="btn" onclick="submitVerifyCode()" style="width:100%">Verify Code</button>
-      </div>
+        <!-- Token Method -->
+        <div id="cloudMethodToken">
+          <div class="field">
+            <label>Bambu JWT Access Token</label>
+            <textarea id="cfgCloudToken" placeholder="Paste your Bambu Access Token (starts with eyJ...)"></textarea>
+          </div>
+          <div class="field">
+            <label>Cloud Region</label>
+            <select id="cfgCloudRegion">
+              <option value="us">Global / North America / Europe (us.mqtt.bambulab.com)</option>
+              <option value="cn">China (cn.mqtt.bambulab.com)</option>
+            </select>
+          </div>
+          <button class="btn" onclick="connectViaToken()" style="width:100%">Connect via Token</button>
+        </div>
 
-      <!-- Bound Printer Selector -->
-      <div id="devicePickerBox" style="margin-top:14px;display:none">
-        <div class="field">
-          <label>Discovered Printers on Account</label>
-          <select id="boundDeviceSelect" onchange="selectBoundDevice(this.value)">
-            <option value="">Discovering printers...</option>
-          </select>
+        <!-- Login Method -->
+        <div id="cloudMethodLogin" style="display:none">
+          <div class="field">
+            <label>Bambu Account Email</label>
+            <input type="text" id="cfgEmail" placeholder="your-bambu-email@example.com">
+          </div>
+          <div class="field">
+            <label>Password</label>
+            <input type="password" id="cfgPassword" placeholder="Enter password">
+          </div>
+          <div class="field">
+            <label>Region</label>
+            <select id="cfgLoginRegion">
+              <option value="us">Global / North America / Europe</option>
+              <option value="cn">China</option>
+            </select>
+          </div>
+          <button class="btn" onclick="submitCloudLogin()" style="width:100%">Sign In & Connect</button>
+        </div>
+
+        <!-- 2FA Modal -->
+        <div id="verifyCodeBox" style="display:none;margin-top:12px;padding:12px;background:#0a1017;border-radius:10px;border:1px solid var(--border)">
+          <label style="color:var(--green)">Enter 6-Digit Email Verification Code</label>
+          <input type="text" id="cfgVerifyCode" placeholder="Enter code" style="margin-bottom:8px">
+          <button class="btn" onclick="submitVerifyCode()" style="width:100%">Verify Code</button>
+        </div>
+
+        <!-- Bound Printer Selector -->
+        <div id="devicePickerBox" style="margin-top:14px;display:none">
+          <div class="field">
+            <label>Discovered Printers on Account</label>
+            <select id="boundDeviceSelect" onchange="selectBoundDevice(this.value)">
+              <option value="">Discovering printers...</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -693,13 +701,67 @@ async function updateTelemetry(){
     document.getElementById('bedCurTemp').textContent = `${Math.round(d.bed_temp || 0)}°C`;
     document.getElementById('bedTargetText').textContent = `Target: ${Math.round(d.bed_target || 0)}°C`;
 
-    // Speed Levels
-    const spdLvl = d.speed_lvl || 2;
-    for(let i=1; i<=4; i++){
-      document.getElementById('spd'+i).classList.toggle('active', i === spdLvl);
+    if(typeof d.conn_mode !== 'undefined' && !g_connModeInit){
+      g_connModeInit = true;
+      updateConnModeUI(String(d.conn_mode), false);
     }
-    document.getElementById('jobSpeedVal').textContent = `Speed: ${d.speed_mag || 100}%`;
   }catch(e){}
+}
+
+let g_connModeInit = false;
+const CONN_DESC = {
+  '2': 'Hybrid (recommended): combines cloud and local data and automatically uses the better status path. Local camera snapshots remain available on supported printers.',
+  '0': 'Cloud only: uses Bambu Cloud for status and cover previews. Local MQTT and local camera snapshots are disabled.',
+  '1': 'Local only: connects directly to the printer without requiring a Bambu Cloud account. Cloud cover previews are unavailable.'
+};
+const CONN_TAG = {'2':'HYBRID', '0':'CLOUD ONLY', '1':'LOCAL ONLY'};
+
+function updateConnModeUI(val, save){
+  const sel = document.getElementById('connModeSelect');
+  if(sel) sel.value = val;
+  document.getElementById('connModeDesc').textContent = CONN_DESC[val] || CONN_DESC['2'];
+  document.getElementById('connModeTag').textContent = CONN_TAG[val] || 'HYBRID';
+  document.getElementById('localSection').style.display = (val === '0') ? 'none' : 'block';
+  document.getElementById('cloudSection').style.display = (val === '1') ? 'none' : 'block';
+  if(save){
+    fetch('/api/conn_mode', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode: parseInt(val,10)})});
+  }
+}
+
+function changeConnMode(val){
+  updateConnModeUI(val, true);
+}
+
+async function saveLocalConfig(){
+  const ip = document.getElementById('cfgLocalIp').value.trim();
+  const serial = document.getElementById('cfgLocalSerial').value.trim();
+  const code = document.getElementById('cfgLocalCode').value.trim();
+  const mode = parseInt(document.getElementById('connModeSelect').value || '1', 10);
+  const alertEl = document.getElementById('cloudAlert');
+  if(!ip || !serial){
+    alertEl.className = 'alert-box error';
+    alertEl.textContent = 'Please enter Printer IP and Serial Number.';
+    return;
+  }
+  alertEl.className = 'alert-box info';
+  alertEl.textContent = 'Saving local connection...';
+  try{
+    const res = await fetch('/api/config', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ip, serial, code, mode})
+    });
+    if(res.ok){
+      alertEl.className = 'alert-box success';
+      alertEl.textContent = 'Local connection saved! Connecting...';
+    }else{
+      alertEl.className = 'alert-box error';
+      alertEl.textContent = 'Failed to save local connection.';
+    }
+  }catch(e){
+    alertEl.className = 'alert-box error';
+    alertEl.textContent = 'Network error: ' + e;
+  }
 }
 
 async function setMood(m){await fetch('/api/mood?val='+m);}

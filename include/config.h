@@ -48,8 +48,9 @@ enum class AppMode {
 };
 
 enum class BambuConnMode {
-  CLOUD = 0,      // Connect via Bambu Cloud MQTT (No LAN mode needed!)
-  LOCAL = 1       // Connect via Local LAN MQTT (Printer IP + LAN Access Code)
+  CLOUD = 0,      // Cloud only: uses Bambu Cloud MQTT
+  LOCAL = 1,      // Local only: connects directly to printer over LAN
+  HYBRID = 2      // Hybrid (recommended): combines cloud and local, auto-selects better path
 };
 
 enum class PrinterMood {

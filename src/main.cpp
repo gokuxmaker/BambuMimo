@@ -96,7 +96,7 @@ static void networkWorkerTask(void *pvParameters) {
           mqttStarted = true;
           s_prefs.begin(NVS_NAMESPACE, true);
           uint8_t connMode =
-              s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::LOCAL);
+              s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
           String cloudToken = s_prefs.getString("cloud_token", "");
           String cloudUser = s_prefs.getString("cloud_user", "");
           String cloudRegion = s_prefs.getString("cloud_region", "us");
@@ -105,23 +105,85 @@ static void networkWorkerTask(void *pvParameters) {
           String savedCode = s_prefs.getString("bambu_code", "");
           s_prefs.end();
 
-          bool cloudConfigured = (connMode == (uint8_t)BambuConnMode::CLOUD &&
-                                  cloudToken.length() > 0);
-          if (cloudConfigured) {
-            if (cloudUser.length() == 0) {
-              cloudUser = decodeJwtUsername(cloudToken);
-            }
-            String mqttHost =
-                (cloudRegion.equalsIgnoreCase("cn") ? "cn.mqtt.bambulab.com"
-                                                    : "us.mqtt.bambulab.com");
-            if (savedSerial.length() > 0 && cloudUser.length() > 0) {
+          bool hasLocal = (savedIp.length() > 0 && savedSerial.length() > 0);
+          bool hasCloud = (cloudToken.length() > 0 && savedSerial.length() > 0);
+          if (hasCloud && cloudUser.length() == 0) {
+            cloudUser = decodeJwtUsername(cloudToken);
+          }
+
+          if (connMode == (uint8_t)BambuConnMode::CLOUD) {
+            if (hasCloud && cloudUser.length() > 0) {
+              String mqttHost =
+                  (cloudRegion.equalsIgnoreCase("cn") ? "cn.mqtt.bambulab.com"
+                                                      : "us.mqtt.bambulab.com");
               initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(),
                                  cloudToken.c_str(), savedSerial.c_str());
             }
-          } else if (savedIp.length() > 0 && savedSerial.length() > 0) {
-            initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
-                               savedCode.c_str());
+          } else if (connMode == (uint8_t)BambuConnMode::LOCAL) {
+            if (hasLocal) {
+              initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
+                                 savedCode.c_str());
+            }
+          } else {
+            // HYBRID (recommended): prefer Local LAN path, fall back to Cloud if needed
+            if (hasLocal) {
+              initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
+                                 savedCode.c_str());
+            } else if (hasCloud && cloudUser.length() > 0) {
+              String mqttHost =
+                  (cloudRegion.equalsIgnoreCase("cn") ? "cn.mqtt.bambulab.com"
+                                                      : "us.mqtt.bambulab.com");
+              initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(),
+                                 cloudToken.c_str(), savedSerial.c_str());
+            }
           }
+        }
+
+        // Hybrid automatic path failover if disconnected for > 15s
+        static uint32_t lastHybridCheckMs = 0;
+        if (!isBambuMqttConnected()) {
+          if (lastHybridCheckMs == 0) {
+            lastHybridCheckMs = now;
+          } else if (now - lastHybridCheckMs > 15000) {
+            lastHybridCheckMs = now;
+            s_prefs.begin(NVS_NAMESPACE, true);
+            uint8_t connMode =
+                s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
+            String cloudToken = s_prefs.getString("cloud_token", "");
+            String cloudUser = s_prefs.getString("cloud_user", "");
+            String cloudRegion = s_prefs.getString("cloud_region", "us");
+            String savedIp = s_prefs.getString("bambu_ip", "");
+            String savedSerial = s_prefs.getString("bambu_serial", "");
+            String savedCode = s_prefs.getString("bambu_code", "");
+            s_prefs.end();
+
+            if (connMode == (uint8_t)BambuConnMode::HYBRID &&
+                savedIp.length() > 0 && savedSerial.length() > 0 &&
+                cloudToken.length() > 0) {
+              if (cloudUser.length() == 0) {
+                cloudUser = decodeJwtUsername(cloudToken);
+              }
+              bool currentlyCloud;
+              portENTER_CRITICAL(&g_telemetryMux);
+              currentlyCloud = g_telemetry.isCloudMode;
+              portEXIT_CRITICAL(&g_telemetryMux);
+
+              if (!currentlyCloud && cloudUser.length() > 0) {
+                Serial.println("[HYBRID] Local unreachable, failing over to Bambu Cloud...");
+                String mqttHost =
+                    (cloudRegion.equalsIgnoreCase("cn") ? "cn.mqtt.bambulab.com"
+                                                        : "us.mqtt.bambulab.com");
+                initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(),
+                                   cloudToken.c_str(), savedSerial.c_str());
+              } else {
+                Serial.println("[HYBRID] Retrying Local LAN path...");
+                initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
+                                   savedCode.c_str());
+              }
+            }
+          }
+        } else {
+          lastHybridCheckMs = 0;
         }
 
         loopDashboardServer();

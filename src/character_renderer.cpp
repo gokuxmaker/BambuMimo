@@ -526,6 +526,13 @@ void renderProgressHeroView() {
   canvas.drawString(String(cur.percent), 160, 86);
   canvas.unloadFont();
 
+  // Small, dim "%" sign in the bottom-right corner
+  canvas.loadFont(bahnschrift_18);
+  canvas.setTextDatum(lgfx::bottom_right);
+  canvas.setTextColor(0x4208, COLOR_BG_BLACK);
+  canvas.drawString("%", SCREEN_W - 10, SCREEN_H - 10);
+  canvas.unloadFont();
+
   // Bottom Sleek Progress Bar (3px high at bottom edge)
   int progW = constrain((int)(SCREEN_W * (cur.percent / 100.0f)), 0, SCREEN_W);
   if (progW > 0) {

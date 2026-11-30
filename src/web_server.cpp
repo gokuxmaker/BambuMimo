@@ -146,7 +146,9 @@ void initSetupPortal() {
     s_prefs.putString("wifi_pass", pass);
     if (strlen(token) > 0) {
       s_prefs.putString("cloud_token", token);
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
       s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    }
     }
     s_prefs.end();
 
@@ -173,7 +175,7 @@ void loopSetupPortal() {
   }
 }
 
-static uint8_t* s_dashboardGzRam = nullptr;
+static uint8_t *s_dashboardGzRam = nullptr;
 
 // -----------------------------------------------------------------------------
 // Station Mode (Full Control Hub & Cloud REST Services)
@@ -183,7 +185,7 @@ void initDashboardServer() {
 
   // Cache GZIP dashboard into SRAM for high-speed, zero-DMA-fault delivery
   if (!s_dashboardGzRam) {
-    s_dashboardGzRam = (uint8_t*)malloc(DASHBOARD_HTML_GZ_LEN);
+    s_dashboardGzRam = (uint8_t *)malloc(DASHBOARD_HTML_GZ_LEN);
     if (s_dashboardGzRam) {
       memcpy_P(s_dashboardGzRam, DASHBOARD_HTML_GZ, DASHBOARD_HTML_GZ_LEN);
     }
@@ -198,9 +200,12 @@ void initDashboardServer() {
     s_server.setContentLength(DASHBOARD_HTML_GZ_LEN);
     s_server.send(200, "text/html", "");
     if (s_dashboardGzRam) {
-      s_server.sendContent((const char*)s_dashboardGzRam, DASHBOARD_HTML_GZ_LEN);
+      s_server.sendContent((const char *)s_dashboardGzRam,
+                           DASHBOARD_HTML_GZ_LEN);
     }
-    Serial.printf("[HTTP] Served %u bytes (gzip) in %u ms\n", (unsigned int)DASHBOARD_HTML_GZ_LEN, (unsigned int)(millis() - t0));
+    Serial.printf("[HTTP] Served %u bytes (gzip) in %u ms\n",
+                  (unsigned int)DASHBOARD_HTML_GZ_LEN,
+                  (unsigned int)(millis() - t0));
   });
 
   s_server.on("/index.html", HTTP_GET, []() {
@@ -216,9 +221,14 @@ void initDashboardServer() {
     cur = g_telemetry;
     portEXIT_CRITICAL(&g_telemetryMux);
 
+    s_prefs.begin(NVS_NAMESPACE, true);
+    uint8_t connMode = s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
+    s_prefs.end();
+
     JsonDocument doc;
     doc["mqtt"] = cur.mqttConnected;
     doc["is_cloud"] = cur.isCloudMode;
+    doc["conn_mode"] = connMode;
     doc["status_msg"] = cur.connStatusMsg;
     doc["gcode"] = cur.gcodeState;
     doc["stage"] = cur.stageDesc;
@@ -341,7 +351,9 @@ void initDashboardServer() {
     if (chosenSerial.length() > 0) {
       s_prefs.putString("bambu_serial", chosenSerial);
     }
-    s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
+      s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    }
     s_prefs.end();
 
     // 4. Start Cloud MQTT
@@ -414,7 +426,9 @@ void initDashboardServer() {
       if (chosenSerial.length() > 0) {
         s_prefs.putString("bambu_serial", chosenSerial);
       }
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
       s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    }
       s_prefs.end();
 
       if (chosenSerial.length() > 0) {
@@ -504,7 +518,9 @@ void initDashboardServer() {
       if (chosenSerial.length() > 0) {
         s_prefs.putString("bambu_serial", chosenSerial);
       }
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
       s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    }
       s_prefs.end();
 
       if (chosenSerial.length() > 0) {
@@ -562,14 +578,69 @@ void initDashboardServer() {
     String token = s_prefs.getString("cloud_token", "");
     String user = s_prefs.getString("cloud_user", "");
     String reg = s_prefs.getString("cloud_region", "us");
-    uint8_t mode = s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+    uint8_t mode = s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
     s_prefs.end();
 
-    if (mode == (uint8_t)BambuConnMode::CLOUD && token.length() > 0 &&
-        user.length() > 0) {
+    if ((mode == (uint8_t)BambuConnMode::CLOUD || mode == (uint8_t)BambuConnMode::HYBRID) &&
+        token.length() > 0 && user.length() > 0) {
       String mqttHost = getCloudMqttHost(reg);
       initBambuMqttCloud(mqttHost.c_str(), user.c_str(), token.c_str(),
                          serial.c_str());
+    }
+
+    s_server.sendHeader("Connection", "close");
+    s_server.send(200, "text/plain", "OK");
+  });
+
+  // Connection Mode Switch API (0 = Cloud only, 1 = Local only, 2 = Hybrid)
+  s_server.on("/api/conn_mode", HTTP_POST, []() {
+    if (!s_server.hasArg("plain")) {
+      s_server.sendHeader("Connection", "close");
+      s_server.send(400, "text/plain", "Missing body");
+      return;
+    }
+    JsonDocument doc;
+    deserializeJson(doc, s_server.arg("plain"));
+    uint8_t mode = doc["mode"] | (uint8_t)BambuConnMode::HYBRID;
+    if (mode > (uint8_t)BambuConnMode::HYBRID) {
+      mode = (uint8_t)BambuConnMode::HYBRID;
+    }
+
+    s_prefs.begin(NVS_NAMESPACE, false);
+    s_prefs.putUChar("conn_mode", mode);
+    String cloudToken = s_prefs.getString("cloud_token", "");
+    String cloudUser = s_prefs.getString("cloud_user", "");
+    String cloudRegion = s_prefs.getString("cloud_region", "us");
+    String savedIp = s_prefs.getString("bambu_ip", "");
+    String savedSerial = s_prefs.getString("bambu_serial", "");
+    String savedCode = s_prefs.getString("bambu_code", "");
+    s_prefs.end();
+
+    if (cloudToken.length() > 0 && cloudUser.length() == 0) {
+      cloudUser = decodeJwtUsername(cloudToken);
+    }
+
+    if (mode == (uint8_t)BambuConnMode::CLOUD) {
+      if (cloudToken.length() > 0 && cloudUser.length() > 0 && savedSerial.length() > 0) {
+        String mqttHost = getCloudMqttHost(cloudRegion);
+        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(), cloudToken.c_str(), savedSerial.c_str());
+      } else {
+        stopBambuMqtt();
+      }
+    } else if (mode == (uint8_t)BambuConnMode::LOCAL) {
+      if (savedIp.length() > 0 && savedSerial.length() > 0) {
+        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(), savedCode.c_str());
+      } else {
+        stopBambuMqtt();
+      }
+    } else {
+      // Hybrid: prefer local LAN if configured, otherwise Cloud
+      if (savedIp.length() > 0 && savedSerial.length() > 0) {
+        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(), savedCode.c_str());
+      } else if (cloudToken.length() > 0 && cloudUser.length() > 0 && savedSerial.length() > 0) {
+        String mqttHost = getCloudMqttHost(cloudRegion);
+        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(), cloudToken.c_str(), savedSerial.c_str());
+      }
     }
 
     s_server.sendHeader("Connection", "close");
@@ -589,15 +660,21 @@ void initDashboardServer() {
     const char *ip = doc["ip"] | "";
     const char *serial = doc["serial"] | "";
     const char *code = doc["code"] | "";
+    uint8_t reqMode = doc["mode"] | (uint8_t)BambuConnMode::LOCAL;
+    if (reqMode > (uint8_t)BambuConnMode::HYBRID) {
+      reqMode = (uint8_t)BambuConnMode::LOCAL;
+    }
 
     s_prefs.begin(NVS_NAMESPACE, false);
     s_prefs.putString("bambu_ip", ip);
     s_prefs.putString("bambu_serial", serial);
     s_prefs.putString("bambu_code", code);
-    s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::LOCAL);
+    s_prefs.putUChar("conn_mode", reqMode);
     s_prefs.end();
 
-    initBambuMqttLocal(ip, serial, code);
+    if (reqMode != (uint8_t)BambuConnMode::CLOUD) {
+      initBambuMqttLocal(ip, serial, code);
+    }
     s_server.sendHeader("Connection", "close");
     s_server.send(200, "text/plain", "OK");
   });
