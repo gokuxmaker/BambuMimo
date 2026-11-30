@@ -146,9 +146,10 @@ void initSetupPortal() {
     s_prefs.putString("wifi_pass", pass);
     if (strlen(token) > 0) {
       s_prefs.putString("cloud_token", token);
-      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
-      s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
-    }
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) !=
+          (uint8_t)BambuConnMode::HYBRID) {
+        s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+      }
     }
     s_prefs.end();
 
@@ -222,7 +223,8 @@ void initDashboardServer() {
     portEXIT_CRITICAL(&g_telemetryMux);
 
     s_prefs.begin(NVS_NAMESPACE, true);
-    uint8_t connMode = s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
+    uint8_t connMode =
+        s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
     s_prefs.end();
 
     JsonDocument doc;
@@ -319,6 +321,9 @@ void initDashboardServer() {
     String apiBase = getCloudApiBase(region);
     String mqttHost = getCloudMqttHost(region);
 
+    // Free active MQTT TLS session memory before opening HTTPS TLS client
+    stopBambuMqtt();
+
     // 1. Decode username
     String username = decodeJwtUsername(token);
     if (username.length() == 0) {
@@ -351,7 +356,8 @@ void initDashboardServer() {
     if (chosenSerial.length() > 0) {
       s_prefs.putString("bambu_serial", chosenSerial);
     }
-    if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
+    if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) !=
+        (uint8_t)BambuConnMode::HYBRID) {
       s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
     }
     s_prefs.end();
@@ -400,6 +406,9 @@ void initDashboardServer() {
     String apiBase = getCloudApiBase(region);
     String mqttHost = getCloudMqttHost(region);
 
+    // Free active MQTT TLS session memory before opening HTTPS TLS client
+    stopBambuMqtt();
+
     String token, loginType, err;
     bool success =
         bambuCloudLogin(apiBase, email, password, token, loginType, err);
@@ -426,9 +435,10 @@ void initDashboardServer() {
       if (chosenSerial.length() > 0) {
         s_prefs.putString("bambu_serial", chosenSerial);
       }
-      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
-      s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
-    }
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) !=
+          (uint8_t)BambuConnMode::HYBRID) {
+        s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+      }
       s_prefs.end();
 
       if (chosenSerial.length() > 0) {
@@ -493,6 +503,9 @@ void initDashboardServer() {
     String apiBase = getCloudApiBase(region);
     String mqttHost = getCloudMqttHost(region);
 
+    // Free active MQTT TLS session memory before opening HTTPS TLS client
+    stopBambuMqtt();
+
     String token, err;
     bool success = bambuCloudSubmitVerifyCode(apiBase, email, code, token, err);
 
@@ -518,9 +531,10 @@ void initDashboardServer() {
       if (chosenSerial.length() > 0) {
         s_prefs.putString("bambu_serial", chosenSerial);
       }
-      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) != (uint8_t)BambuConnMode::HYBRID) {
-      s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
-    }
+      if (s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID) !=
+          (uint8_t)BambuConnMode::HYBRID) {
+        s_prefs.putUChar("conn_mode", (uint8_t)BambuConnMode::CLOUD);
+      }
       s_prefs.end();
 
       if (chosenSerial.length() > 0) {
@@ -578,10 +592,12 @@ void initDashboardServer() {
     String token = s_prefs.getString("cloud_token", "");
     String user = s_prefs.getString("cloud_user", "");
     String reg = s_prefs.getString("cloud_region", "us");
-    uint8_t mode = s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
+    uint8_t mode =
+        s_prefs.getUChar("conn_mode", (uint8_t)BambuConnMode::HYBRID);
     s_prefs.end();
 
-    if ((mode == (uint8_t)BambuConnMode::CLOUD || mode == (uint8_t)BambuConnMode::HYBRID) &&
+    if ((mode == (uint8_t)BambuConnMode::CLOUD ||
+         mode == (uint8_t)BambuConnMode::HYBRID) &&
         token.length() > 0 && user.length() > 0) {
       String mqttHost = getCloudMqttHost(reg);
       initBambuMqttCloud(mqttHost.c_str(), user.c_str(), token.c_str(),
@@ -621,25 +637,31 @@ void initDashboardServer() {
     }
 
     if (mode == (uint8_t)BambuConnMode::CLOUD) {
-      if (cloudToken.length() > 0 && cloudUser.length() > 0 && savedSerial.length() > 0) {
+      if (cloudToken.length() > 0 && cloudUser.length() > 0 &&
+          savedSerial.length() > 0) {
         String mqttHost = getCloudMqttHost(cloudRegion);
-        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(), cloudToken.c_str(), savedSerial.c_str());
+        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(),
+                           cloudToken.c_str(), savedSerial.c_str());
       } else {
         stopBambuMqtt();
       }
     } else if (mode == (uint8_t)BambuConnMode::LOCAL) {
       if (savedIp.length() > 0 && savedSerial.length() > 0) {
-        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(), savedCode.c_str());
+        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
+                           savedCode.c_str());
       } else {
         stopBambuMqtt();
       }
     } else {
       // Hybrid: prefer local LAN if configured, otherwise Cloud
       if (savedIp.length() > 0 && savedSerial.length() > 0) {
-        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(), savedCode.c_str());
-      } else if (cloudToken.length() > 0 && cloudUser.length() > 0 && savedSerial.length() > 0) {
+        initBambuMqttLocal(savedIp.c_str(), savedSerial.c_str(),
+                           savedCode.c_str());
+      } else if (cloudToken.length() > 0 && cloudUser.length() > 0 &&
+                 savedSerial.length() > 0) {
         String mqttHost = getCloudMqttHost(cloudRegion);
-        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(), cloudToken.c_str(), savedSerial.c_str());
+        initBambuMqttCloud(mqttHost.c_str(), cloudUser.c_str(),
+                           cloudToken.c_str(), savedSerial.c_str());
       }
     }
 

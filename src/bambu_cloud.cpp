@@ -1,4 +1,5 @@
 #include "bambu_cloud.h"
+#include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
@@ -65,6 +66,7 @@ String bambuCloudGetUid(const String& apiBase, const String& token) {
 
   https.addHeader("User-Agent", "Mimo/1.0");
   https.addHeader("Accept", "application/json");
+  https.addHeader("Accept-Encoding", "identity");
   https.addHeader("Authorization", "Bearer " + token);
 
   int httpCode = https.GET();
@@ -99,14 +101,26 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
   outLoginType = "";
   outErr = "";
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  client.setTimeout(15);
+  Serial.printf("[CLOUD] Login to %s (freeHeap=%u, internal=%u, dns=%s)\n",
+                apiBase.c_str(), ESP.getFreeHeap(),
+                heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                WiFi.dnsIP().toString().c_str());
+
+  WiFiClientSecure* client = new WiFiClientSecure();
+  if (!client) {
+    outErr = "Out of memory creating TLS client";
+    return false;
+  }
+  client->setInsecure();
+  client->setTimeout(15);
+  client->setHandshakeTimeout(15);
 
   HTTPClient https;
+  https.setTimeout(15000);
   String url = apiBase + "/v1/user-service/user/login";
 
-  if (!https.begin(client, url)) {
+  if (!https.begin(*client, url)) {
+    delete client;
     outErr = "Failed to initialize HTTPS connection";
     return false;
   }
@@ -114,6 +128,7 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
   https.addHeader("User-Agent", "Mimo/1.0");
   https.addHeader("Content-Type", "application/json");
   https.addHeader("Accept", "application/json");
+  https.addHeader("Accept-Encoding", "identity");
 
   JsonDocument reqDoc;
   reqDoc["account"] = email;
@@ -124,6 +139,9 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
   int httpCode = https.POST(reqBody);
   String respBody = https.getString();
   https.end();
+  delete client;
+
+  Serial.printf("[CLOUD] POST %s -> httpCode=%d\n", url.c_str(), httpCode);
 
   if (httpCode <= 0) {
     outErr = "HTTP Connection error: " + https.errorToString(httpCode);
@@ -133,7 +151,12 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, respBody);
   if (err) {
-    outErr = "Invalid JSON response from Bambu Cloud";
+    Serial.printf("[CLOUD] JSON err (%s), body: %s\n", err.c_str(), respBody.c_str());
+    if (httpCode == 403) {
+      outErr = "Blocked by Cloudflare (HTTP 403). Please use 'Paste Access Token' instead.";
+    } else {
+      outErr = "Invalid JSON response from Bambu Cloud (HTTP " + String(httpCode) + ")";
+    }
     return false;
   }
 
@@ -144,6 +167,10 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
     outToken = String(data["accessToken"].as<const char*>());
     return true;
   }
+  if (doc["accessToken"].is<const char*>()) {
+    outToken = String(doc["accessToken"].as<const char*>());
+    return true;
+  }
 
   // 2-Step Verification or Email Code required
   if (!data.isNull() && data["loginType"].is<const char*>()) {
@@ -151,8 +178,15 @@ bool bambuCloudLogin(const String& apiBase, const String& email, const String& p
     outErr = "Verification code required (" + outLoginType + ")";
     return false;
   }
+  if (doc["loginType"].is<const char*>()) {
+    outLoginType = String(doc["loginType"].as<const char*>());
+    outErr = "Verification code required (" + outLoginType + ")";
+    return false;
+  }
 
-  if (doc["message"].is<const char*>()) {
+  if (doc["error"].is<const char*>()) {
+    outErr = String(doc["error"].as<const char*>());
+  } else if (doc["message"].is<const char*>()) {
     outErr = String(doc["message"].as<const char*>());
   } else {
     outErr = "Login rejected (HTTP " + String(httpCode) + ")";
@@ -183,6 +217,7 @@ bool bambuCloudSubmitVerifyCode(const String& apiBase, const String& email, cons
   https.addHeader("User-Agent", "Mimo/1.0");
   https.addHeader("Content-Type", "application/json");
   https.addHeader("Accept", "application/json");
+  https.addHeader("Accept-Encoding", "identity");
 
   JsonDocument reqDoc;
   reqDoc["account"] = email;
@@ -211,8 +246,14 @@ bool bambuCloudSubmitVerifyCode(const String& apiBase, const String& email, cons
     outToken = String(data["accessToken"].as<const char*>());
     return true;
   }
+  if (doc["accessToken"].is<const char*>()) {
+    outToken = String(doc["accessToken"].as<const char*>());
+    return true;
+  }
 
-  if (doc["message"].is<const char*>()) {
+  if (doc["error"].is<const char*>()) {
+    outErr = String(doc["error"].as<const char*>());
+  } else if (doc["message"].is<const char*>()) {
     outErr = String(doc["message"].as<const char*>());
   } else {
     outErr = "Verification failed (HTTP " + String(httpCode) + ")";
@@ -247,6 +288,7 @@ bool bambuCloudFetchDevices(const String& apiBase, const String& token,
 
   https.addHeader("User-Agent", "Mimo/1.0");
   https.addHeader("Accept", "application/json");
+  https.addHeader("Accept-Encoding", "identity");
   https.addHeader("Authorization", "Bearer " + token);
 
   int httpCode = https.GET();
