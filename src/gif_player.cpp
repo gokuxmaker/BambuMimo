@@ -108,10 +108,10 @@ static void gifDraw(GIFDRAW* pDraw) {
 void initGifPlayer() {
   s_playing = false;
   for (int i = 0; i < 32; ++i) {
-    s_gamma5[i] = (uint8_t)constrain((int)lroundf(powf(i / 31.0f, 0.65f) * 31.0f), 0, 31);
+    s_gamma5[i] = (uint8_t)constrain((int)lroundf(powf(i / 31.0f, 0.46f) * 31.0f), 0, 31);
   }
   for (int i = 0; i < 64; ++i) {
-    s_gamma6[i] = (uint8_t)constrain((int)lroundf(powf(i / 63.0f, 0.65f) * 63.0f), 0, 63);
+    s_gamma6[i] = (uint8_t)constrain((int)lroundf(powf(i / 63.0f, 0.46f) * 63.0f), 0, 63);
   }
 }
 
