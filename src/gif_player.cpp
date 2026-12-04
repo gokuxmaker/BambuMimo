@@ -107,11 +107,15 @@ static void gifDraw(GIFDRAW* pDraw) {
 
 void initGifPlayer() {
   s_playing = false;
+  auto mapTone = [](float x) -> float {
+    float y = x + 0.25f * sinf(x * 3.1415926f) * (x - 0.22f);
+    return constrain(y, 0.0f, 1.0f);
+  };
   for (int i = 0; i < 32; ++i) {
-    s_gamma5[i] = (uint8_t)constrain((int)lroundf(powf(i / 31.0f, 0.46f) * 31.0f), 0, 31);
+    s_gamma5[i] = (uint8_t)constrain((int)lroundf(mapTone(i / 31.0f) * 31.0f), 0, 31);
   }
   for (int i = 0; i < 64; ++i) {
-    s_gamma6[i] = (uint8_t)constrain((int)lroundf(powf(i / 63.0f, 0.46f) * 63.0f), 0, 63);
+    s_gamma6[i] = (uint8_t)constrain((int)lroundf(mapTone(i / 63.0f) * 63.0f), 0, 63);
   }
 }
 
