@@ -634,6 +634,19 @@ textarea{resize:vertical;min-height:65px}
         <div id="otaBar" class="ota-bar"><div id="otaFill" class="ota-fill"></div></div>
         <p id="otaStatus" style="font-size:12px;margin-top:10px;color:var(--green)"></p>
       </div>
+
+      <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.06);padding-top:14px">
+        <label>Animated GIF Player (320x172)</label>
+        <form id="gifForm" style="display:flex;gap:8px;margin-bottom:10px">
+          <input type="file" id="gifInput" accept=".gif" style="flex:1">
+          <button type="submit" class="btn secondary">Upload GIF</button>
+        </form>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="btn" style="flex:1;background:var(--green);color:#000;font-weight:700" onclick="playGifOnDevice()">Play GIF on Screen</button>
+          <button type="button" class="btn secondary" style="flex:1" onclick="stopGifOnDevice()">Back to Eyes</button>
+        </div>
+        <p id="gifStatus" style="font-size:12px;margin-top:8px;color:var(--muted);text-align:center">Upload or select a GIF to play</p>
+      </div>
     </div>
   </div>
 </div>
@@ -911,6 +924,52 @@ async function selectBoundDevice(serial){
     body: JSON.stringify({serial})
   });
   updateTelemetry();
+}
+
+// GIF Upload & Playback Controls
+document.getElementById('gifForm').onsubmit = async(e)=>{
+  e.preventDefault();
+  const file = document.getElementById('gifInput').files[0];
+  if(!file){alert('Choose a .gif file!');return;}
+  const statusEl = document.getElementById('gifStatus');
+  statusEl.textContent = 'Uploading ' + file.name + '...';
+  statusEl.style.color = 'var(--cyan)';
+  const fd = new FormData();
+  fd.append('file', file);
+  try{
+    await fetch('/api/upload_gif', {method:'POST', body: fd});
+    statusEl.textContent = 'Uploaded ' + file.name + '! Click "Play GIF on Screen" to show.';
+    statusEl.style.color = 'var(--green)';
+  }catch(err){
+    statusEl.textContent = 'Upload failed: ' + err;
+    statusEl.style.color = 'var(--red)';
+  }
+};
+
+async function playGifOnDevice(){
+  const statusEl = document.getElementById('gifStatus');
+  statusEl.textContent = 'Switching screen to GIF animation...';
+  statusEl.style.color = 'var(--green)';
+  try{
+    const res = await fetch('/api/gif/play', {method:'POST'});
+    statusEl.textContent = await res.text();
+  }catch(e){
+    statusEl.textContent = 'Error: ' + e;
+    statusEl.style.color = 'var(--red)';
+  }
+}
+
+async function stopGifOnDevice(){
+  const statusEl = document.getElementById('gifStatus');
+  statusEl.textContent = 'Returning screen to Eyes...';
+  statusEl.style.color = 'var(--green)';
+  try{
+    const res = await fetch('/api/gif/stop', {method:'POST'});
+    statusEl.textContent = await res.text();
+  }catch(e){
+    statusEl.textContent = 'Error: ' + e;
+    statusEl.style.color = 'var(--red)';
+  }
 }
 
 // WLED-Style OTA Updater

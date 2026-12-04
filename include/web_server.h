@@ -13,3 +13,7 @@ void loopDashboardServer();
 
 void requestDisplayFlip();
 void requestDisplayBrightness(int b);
+
+bool requestPlayGif(const String& path = "");
+void requestStopGif();
+bool isGifModeActive();

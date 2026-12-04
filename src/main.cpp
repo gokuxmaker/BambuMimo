@@ -14,6 +14,7 @@
 #include "character_renderer.h"
 #include "config.h"
 #include "display_driver.h"
+#include "gif_player.h"
 #include "web_server.h"
 
 // =============================================================================
@@ -37,6 +38,9 @@ static uint32_t s_lastCycleMs = 0;
 
 static volatile bool s_pendingRotationChange = false;
 static volatile int s_pendingBrightness = -1;
+static volatile bool s_pendingPlayGif = false;
+static volatile bool s_pendingStopGif = false;
+static String s_pendingGifPath = "/anim.gif";
 
 // Increase Arduino loopTask stack size to 48 KB so LovyanGFX VLW font
 // rasterizer alloca() has plenty of stack headroom for large fonts
@@ -53,6 +57,24 @@ void requestDisplayFlip() {
   s_prefs.end();
   s_pendingRotationChange = true;
 }
+
+bool requestPlayGif(const String &path) {
+  const char *p = (path.length() > 0) ? path.c_str() : "/anim.gif";
+  if (!LittleFS.exists(p)) {
+    return false;
+  }
+  s_pendingGifPath = p;
+  s_pendingStopGif = false;
+  s_pendingPlayGif = true;
+  return true;
+}
+
+void requestStopGif() {
+  s_pendingPlayGif = false;
+  s_pendingStopGif = true;
+}
+
+bool isGifModeActive() { return (s_appMode == AppMode::GIF_MODE); }
 
 void setScreenPage(uint8_t page) {
   if (page < TOTAL_PAGES) {
@@ -82,7 +104,7 @@ static void networkWorkerTask(void *pvParameters) {
   for (;;) {
     uint32_t now = millis();
 
-    if (s_appMode == AppMode::RUNNING) {
+    if (s_appMode == AppMode::RUNNING || s_appMode == AppMode::GIF_MODE) {
       if (WiFi.status() == WL_CONNECTED) {
         lastWifiCheckMs = 0;
 
@@ -289,6 +311,7 @@ void setup() {
 
   initCharacterRenderer();
   setCharacterColor(savedColor);
+  initGifPlayer();
 
   // Register Wi-Fi Event Listeners for clean status logging
   WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
@@ -343,8 +366,8 @@ void setup() {
   }
 
   // Spawn FreeRTOS Background Task on Core 0 for all Network, WebServer, & MQTT
-  // at priority 1
-  xTaskCreatePinnedToCore(networkWorkerTask, "net_task", 16384, nullptr, 1,
+  // at priority 3 (above MQTT priority 2 so WebServer never starves)
+  xTaskCreatePinnedToCore(networkWorkerTask, "net_task", 16384, nullptr, 3,
                           &s_netTaskHandle,
                           0 // Pin to Core 0
   );
@@ -377,6 +400,49 @@ void loop() {
       canvas.pushSprite(0, 0);
     }
     delay(10);
+    return;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1.5. Thread-safe GIF Start / Stop Requests from Core 0
+  // ---------------------------------------------------------------------------
+  if (s_pendingPlayGif) {
+    s_pendingPlayGif = false;
+    if (startGifPlayback(s_pendingGifPath.c_str())) {
+      s_appMode = AppMode::GIF_MODE;
+    }
+  }
+  if (s_pendingStopGif) {
+    s_pendingStopGif = false;
+    stopGifPlayback();
+    s_appMode = AppMode::RUNNING;
+  }
+
+  if (s_appMode == AppMode::GIF_MODE) {
+    if (s_pendingRotationChange) {
+      s_pendingRotationChange = false;
+      lcd.setRotation(s_displayFlipped ? 3 : 1);
+    }
+    if (s_pendingBrightness >= 0) {
+      lcd.setBrightness((uint8_t)(s_pendingBrightness * 2.55f));
+      s_pendingBrightness = -1;
+    }
+
+    // Touch tap or physical buttons exit GIF mode back to Character Eyes
+    uint16_t touchX, touchY;
+    if (touch.getTouch(&touchX, &touchY, s_displayFlipped) ||
+        btn1.wasPressed() || btnBoot.wasPressed()) {
+      stopGifPlayback();
+      s_appMode = AppMode::RUNNING;
+      return;
+    }
+    if (btn2.wasPressed()) {
+      s_displayFlipped = !s_displayFlipped;
+      lcd.setRotation(s_displayFlipped ? 3 : 1);
+    }
+
+    updateGifFrame();
+    delay(2);
     return;
   }
 

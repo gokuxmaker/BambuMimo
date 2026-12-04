@@ -44,7 +44,8 @@ static constexpr float SCREEN_PAD    = 4.0f;
 enum class AppMode {
   SETUP_AP,       // Initial setup portal with QR Code & AP
   CONNECTING,     // Connecting to Wi-Fi station
-  RUNNING         // Normal operation (Character / Dashboard / Telemetry)
+  RUNNING,        // Normal operation (Character / Dashboard / Telemetry)
+  GIF_MODE        // Playing uploaded custom GIF
 };
 
 enum class BambuConnMode {

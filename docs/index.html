@@ -266,6 +266,92 @@
     footer a:hover {
       text-decoration: underline;
     }
+
+    /* Video-to-GIF Converter Styles */
+    .gif-tool-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 14px;
+    }
+    @media (max-width: 680px) {
+      .gif-tool-grid { grid-template-columns: 1fr; }
+    }
+    .crop-stage {
+      background: #000;
+      border: 2px solid rgba(0, 240, 96, 0.35);
+      border-radius: 12px;
+      padding: 8px;
+      text-align: center;
+    }
+    .crop-stage canvas {
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 320 / 172;
+      background: #05080d;
+      border-radius: 6px;
+      cursor: grab;
+      display: block;
+      margin: 0 auto;
+    }
+    .crop-stage canvas:active { cursor: grabbing; }
+    .gif-ctrl-row {
+      margin-bottom: 10px;
+    }
+    .gif-ctrl-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .gif-ctrl-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--green);
+    }
+    .gif-ctrl-row select,
+    .gif-ctrl-row input[type="number"],
+    .gif-ctrl-row input[type="text"] {
+      width: 100%;
+      padding: 8px 10px;
+      background: var(--input-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .gif-prog-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--input-bg);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 12px;
+      display: none;
+    }
+    .gif-prog-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00ae42, var(--green));
+      transition: width 0.1s linear;
+    }
+    .gif-result-box {
+      display: none;
+      margin-top: 16px;
+      padding: 16px;
+      background: var(--input-bg);
+      border: 1px solid rgba(0, 240, 96, 0.3);
+      border-radius: 12px;
+      text-align: center;
+    }
+    .gif-result-box img {
+      max-width: 320px;
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: #000;
+    }
   </style>
 </head>
 <body>
@@ -318,6 +404,86 @@
           <p>Installation takes ~30 seconds. The screen will immediately boot with the Mimo avatar eyes.</p>
         </div>
       </div>
+    </div>
+
+    <!-- Video to Mimo GIF Converter (320x172) -->
+    <div class="card">
+      <h2>Video to Mimo GIF Converter (320x172)</h2>
+      <p style="font-size:14px;color:var(--text-muted);margin-bottom:14px;line-height:1.5">
+        Convert any video (MP4, WebM, MOV) into a cropped, resized <b>320x172</b> animated GIF ready for Mimo's display. Everything runs locally in your browser.
+      </p>
+
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+        <input type="file" id="vidInput" accept="video/*" style="flex:1;min-width:200px;padding:8px;background:var(--input-bg);border:1px solid var(--card-border);border-radius:8px;color:var(--text)">
+        <select id="fitMode" style="padding:9px 12px;background:var(--input-bg);border:1px solid var(--card-border);border-radius:8px;color:var(--text);font-size:13px">
+          <option value="fill">Fill &amp; Crop (320x172)</option>
+          <option value="fit">Fit Inside (Black Bars)</option>
+        </select>
+      </div>
+
+      <div id="gifWorkspace" style="display:none">
+        <div class="gif-tool-grid">
+          <div>
+            <div class="crop-stage">
+              <canvas id="cropPreview" width="320" height="172"></canvas>
+              <p style="font-size:11px;color:var(--text-muted);margin-top:6px">320 x 172 Output Preview (Drag image to pan)</p>
+            </div>
+            <div class="gif-ctrl-row" style="margin-top:10px">
+              <label><span>Preview Scrub</span><span id="lblScrub">0.0s</span></label>
+              <input type="range" id="scrubRange" min="0" max="10" step="0.05" value="0">
+            </div>
+          </div>
+
+          <div>
+            <div class="gif-ctrl-row">
+              <label><span>Zoom</span><span id="lblZoom">1.00x</span></label>
+              <input type="range" id="zoomRange" min="1" max="3" step="0.05" value="1">
+            </div>
+            <div class="gif-ctrl-row">
+              <label><span>Pan Horizontal (X)</span><span id="lblPanX">0%</span></label>
+              <input type="range" id="panXRange" min="-100" max="100" step="1" value="0">
+            </div>
+            <div class="gif-ctrl-row">
+              <label><span>Pan Vertical (Y)</span><span id="lblPanY">0%</span></label>
+              <input type="range" id="panYRange" min="-100" max="100" step="1" value="0">
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+              <div class="gif-ctrl-row">
+                <label><span>Start (s)</span></label>
+                <input type="number" id="startSec" min="0" step="0.1" value="0">
+              </div>
+              <div class="gif-ctrl-row">
+                <label><span>Length (s)</span></label>
+                <input type="number" id="durSec" min="0.5" max="8" step="0.5" value="3">
+              </div>
+              <div class="gif-ctrl-row">
+                <label><span>FPS</span></label>
+                <select id="gifFps">
+                  <option value="8">8 fps</option>
+                  <option value="10" selected>10 fps</option>
+                  <option value="12">12 fps</option>
+                  <option value="15">15 fps</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" class="btn-install" id="btnConvertGif" style="width:100%;padding:12px;font-size:15px;margin-top:4px">Convert to 320x172 GIF</button>
+          </div>
+        </div>
+
+        <div class="gif-prog-bar" id="gifProgBar"><div class="gif-prog-fill" id="gifProgFill"></div></div>
+        <p id="gifConvStatus" style="font-size:12px;color:var(--text-muted);margin-top:8px;text-align:center"></p>
+
+        <div class="gif-result-box" id="gifResultBox">
+          <img id="gifResultImg" alt="Converted 320x172 GIF">
+          <p id="gifResultInfo" style="font-size:13px;color:var(--green);margin:10px 0;font-weight:700"></p>
+          <div>
+            <a id="gifDownloadBtn" class="btn-install" style="display:inline-block;text-decoration:none;padding:10px 24px;font-size:14px" download="anim.gif">Download anim.gif</a>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted);margin-top:10px">Upload <b>anim.gif</b> in your Mimo Web Dashboard under <b>Animated GIF Player</b> to play it on screen.</p>
+        </div>
+      </div>
+
+      <video id="srcVideo" muted playsinline style="display:none"></video>
     </div>
 
     <!-- Troubleshooting & Direct Downloads -->
@@ -381,6 +547,190 @@
         }, 220);
       });
     })();
+  </script>
+
+  <script type="module">
+    import { GIFEncoder, quantize, applyPalette } from 'https://unpkg.com/gifenc@1.0.3/dist/gifenc.esm.js';
+
+    const W = 320, H = 172;
+    const vidInput = document.getElementById('vidInput');
+    const video = document.getElementById('srcVideo');
+    const workspace = document.getElementById('gifWorkspace');
+    const canvas = document.getElementById('cropPreview');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+    const fitMode = document.getElementById('fitMode');
+    const scrubRange = document.getElementById('scrubRange');
+    const zoomRange = document.getElementById('zoomRange');
+    const panXRange = document.getElementById('panXRange');
+    const panYRange = document.getElementById('panYRange');
+    const startSec = document.getElementById('startSec');
+    const durSec = document.getElementById('durSec');
+    const gifFps = document.getElementById('gifFps');
+
+    const lblScrub = document.getElementById('lblScrub');
+    const lblZoom = document.getElementById('lblZoom');
+    const lblPanX = document.getElementById('lblPanX');
+    const lblPanY = document.getElementById('lblPanY');
+
+    const btnConvert = document.getElementById('btnConvertGif');
+    const progBar = document.getElementById('gifProgBar');
+    const progFill = document.getElementById('gifProgFill');
+    const convStatus = document.getElementById('gifConvStatus');
+    const resultBox = document.getElementById('gifResultBox');
+    const resultImg = document.getElementById('gifResultImg');
+    const resultInfo = document.getElementById('gifResultInfo');
+    const downloadBtn = document.getElementById('gifDownloadBtn');
+
+    let lastBlobUrl = null;
+    let videoUrl = null;
+
+    function drawFrameToCanvas() {
+      if (!video.videoWidth || !video.videoHeight) return;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const zoom = parseFloat(zoomRange.value);
+      const px = parseFloat(panXRange.value) / 100;
+      const py = parseFloat(panYRange.value) / 100;
+
+      const baseScale = (fitMode.value === 'fill')
+        ? Math.max(W / vw, H / vh)
+        : Math.min(W / vw, H / vh);
+      const scale = baseScale * zoom;
+      const dw = vw * scale;
+      const dh = vh * scale;
+
+      const maxShiftX = Math.max(0, (dw - W) / 2);
+      const maxShiftY = Math.max(0, (dh - H) / 2);
+      const dx = (W - dw) / 2 + px * maxShiftX;
+      const dy = (H - dh) / 2 + py * maxShiftY;
+
+      ctx.drawImage(video, dx, dy, dw, dh);
+    }
+
+    function updateLabels() {
+      lblZoom.textContent = parseFloat(zoomRange.value).toFixed(2) + 'x';
+      lblPanX.textContent = panXRange.value + '%';
+      lblPanY.textContent = panYRange.value + '%';
+      lblScrub.textContent = parseFloat(scrubRange.value).toFixed(1) + 's';
+    }
+
+    vidInput.addEventListener('change', () => {
+      const file = vidInput.files[0];
+      if (!file) return;
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+      videoUrl = URL.createObjectURL(file);
+      video.src = videoUrl;
+      resultBox.style.display = 'none';
+      convStatus.textContent = '';
+    });
+
+    video.addEventListener('loadedmetadata', () => {
+      workspace.style.display = 'block';
+      const dur = isFinite(video.duration) ? video.duration : 5;
+      scrubRange.max = dur.toFixed(2);
+      scrubRange.value = 0;
+      startSec.max = Math.max(0, dur - 0.5).toFixed(1);
+      startSec.value = 0;
+      durSec.value = Math.min(3, dur).toFixed(1);
+      video.currentTime = 0;
+      updateLabels();
+    });
+
+    video.addEventListener('seeked', drawFrameToCanvas);
+
+    scrubRange.addEventListener('input', () => {
+      updateLabels();
+      video.currentTime = parseFloat(scrubRange.value);
+    });
+
+    [zoomRange, panXRange, panYRange, fitMode].forEach(el => {
+      el.addEventListener('input', () => {
+        updateLabels();
+        drawFrameToCanvas();
+      });
+    });
+
+    // Drag directly on preview canvas to pan crop
+    let dragging = false, startDragX = 0, startDragY = 0, initPanX = 0, initPanY = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      startDragX = e.clientX;
+      startDragY = e.clientY;
+      initPanX = parseInt(panXRange.value, 10);
+      initPanY = parseInt(panYRange.value, 10);
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const nx = Math.max(-100, Math.min(100, initPanX + Math.round((e.clientX - startDragX) * 0.8)));
+      const ny = Math.max(-100, Math.min(100, initPanY + Math.round((e.clientY - startDragY) * 0.8)));
+      panXRange.value = nx;
+      panYRange.value = ny;
+      updateLabels();
+      drawFrameToCanvas();
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+
+    function seekTo(t) {
+      return new Promise((resolve) => {
+        const onSeeked = () => {
+          video.removeEventListener('seeked', onSeeked);
+          resolve();
+        };
+        video.addEventListener('seeked', onSeeked);
+        video.currentTime = t;
+      });
+    }
+
+    btnConvert.addEventListener('click', async () => {
+      if (!video.videoWidth) return;
+      btnConvert.disabled = true;
+      resultBox.style.display = 'none';
+      progBar.style.display = 'block';
+      progFill.style.width = '0%';
+
+      const fps = parseInt(gifFps.value, 10);
+      const start = Math.max(0, parseFloat(startSec.value) || 0);
+      const maxAvail = Math.max(0.5, (video.duration || 5) - start);
+      const length = Math.min(maxAvail, Math.max(0.5, parseFloat(durSec.value) || 3));
+      const totalFrames = Math.max(2, Math.round(length * fps));
+      const frameDelayMs = Math.round(1000 / fps);
+
+      const gif = GIFEncoder();
+      for (let i = 0; i < totalFrames; i++) {
+        const t = Math.min((video.duration || 5) - 0.01, start + (i / fps));
+        await seekTo(t);
+        drawFrameToCanvas();
+
+        const imgData = ctx.getImageData(0, 0, W, H).data;
+        const palette = quantize(imgData, 256);
+        const index = applyPalette(imgData, palette);
+        gif.writeFrame(index, W, H, { palette, delay: frameDelayMs, repeat: 0 });
+
+        const pct = Math.round(((i + 1) / totalFrames) * 100);
+        progFill.style.width = pct + '%';
+        convStatus.textContent = `Encoding frame ${i + 1} / ${totalFrames} (${pct}%)...`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+
+      gif.finish();
+      const bytes = gif.bytes();
+      const blob = new Blob([bytes], { type: 'image/gif' });
+      if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+      lastBlobUrl = URL.createObjectURL(blob);
+
+      resultImg.src = lastBlobUrl;
+      downloadBtn.href = lastBlobUrl;
+      const kb = (blob.size / 1024).toFixed(1);
+      resultInfo.textContent = `Ready! 320x172 Animated GIF (${totalFrames} frames, ${kb} KB)`;
+      resultBox.style.display = 'block';
+      convStatus.textContent = 'Conversion complete.';
+      btnConvert.disabled = false;
+    });
   </script>
 </body>
 </html>

@@ -749,6 +749,65 @@ void initDashboardServer() {
     s_server.send(200, "text/plain", "OK");
   });
 
+  // GIF File Upload Endpoint (saves file and updates /anim.gif)
+  s_server.on(
+      "/api/upload_gif", HTTP_POST,
+      []() {
+        s_server.sendHeader("Access-Control-Allow-Origin", "*");
+        s_server.sendHeader("Connection", "close");
+        s_server.send(200, "text/plain", "Upload Finished");
+      },
+      []() {
+        HTTPUpload &upload = s_server.upload();
+        static File fsUploadFile;
+        static File fsAnimCopy;
+        if (upload.status == UPLOAD_FILE_START) {
+          String filename = upload.filename;
+          if (!filename.startsWith("/")) filename = "/" + filename;
+          fsUploadFile = LittleFS.open(filename, "w");
+          fsAnimCopy = LittleFS.open("/anim.gif", "w");
+        } else if (upload.status == UPLOAD_FILE_WRITE) {
+          if (fsUploadFile) {
+            fsUploadFile.write(upload.buf, upload.currentSize);
+          }
+          if (fsAnimCopy) {
+            fsAnimCopy.write(upload.buf, upload.currentSize);
+          }
+        } else if (upload.status == UPLOAD_FILE_END) {
+          if (fsUploadFile) fsUploadFile.close();
+          if (fsAnimCopy) fsAnimCopy.close();
+          Serial.printf("[GIF] Upload complete: %s and /anim.gif (%u bytes)\n",
+                        upload.filename.c_str(), upload.totalSize);
+        }
+      });
+
+  // GIF Playback Controls API
+  s_server.on("/api/gif/play", HTTP_POST, []() {
+    String file = s_server.arg("file");
+    bool ok = requestPlayGif(file);
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    if (ok) {
+      s_server.send(200, "text/plain", "Playing GIF animation on screen");
+    } else {
+      s_server.send(400, "text/plain", "No GIF found. Please upload a .gif file first!");
+    }
+  });
+
+  s_server.on("/api/gif/stop", HTTP_POST, []() {
+    requestStopGif();
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    s_server.send(200, "text/plain", "Returned to Character Eyes");
+  });
+
+  s_server.on("/api/gif/status", HTTP_GET, []() {
+    String json = String("{\"playing\":") + (isGifModeActive() ? "true" : "false") + "}";
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    s_server.send(200, "application/json", json);
+  });
+
   // WLED-Style Firmware Web OTA Update Endpoint
   s_server.on(
       "/update", HTTP_POST,
