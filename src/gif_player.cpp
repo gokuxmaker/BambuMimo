@@ -103,7 +103,7 @@ bool startGifPlayback(const char* path) {
     s_playing = false;
   }
 
-  s_gif.begin(LITTLE_ENDIAN_PIXELS);
+  s_gif.begin(BIG_ENDIAN_PIXELS);
   if (s_gif.open(path, gifOpen, gifClose, gifRead, gifSeek, gifDraw)) {
     s_currentPath = path;
     s_xOffset = (SCREEN_W - s_gif.getCanvasWidth()) / 2;
