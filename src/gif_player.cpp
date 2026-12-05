@@ -2,7 +2,6 @@
 #include "display_driver.h"
 #include <AnimatedGIF.h>
 #include <LittleFS.h>
-#include <math.h>
 
 static AnimatedGIF s_gif;
 static File s_gifFile;
@@ -11,11 +10,6 @@ static int s_xOffset = 0;
 static int s_yOffset = 0;
 static uint32_t s_nextFrameMs = 0;
 static String s_currentPath = "/anim.gif";
-
-// Precomputed gamma-lift tables for JD9853A IPS midtone/pastel accuracy
-static uint8_t s_gamma5[32];
-static uint8_t s_gamma6[64];
-static uint16_t s_framePal[256];
 
 static void* gifOpen(const char* szFilename, int32_t* pFileSize) {
   s_gifFile = LittleFS.open(szFilename, "r");
@@ -55,25 +49,13 @@ static int32_t gifSeek(GIFFILE* pFile, int32_t iPosition) {
 }
 
 static void gifDraw(GIFDRAW* pDraw) {
-  uint16_t* rawPal = pDraw->pPalette;
-  if (pDraw->y == 0) {
-    for (int i = 0; i < 256; ++i) {
-      uint16_t le = __builtin_bswap16(rawPal[i]);
-      uint8_t r5 = s_gamma5[(le >> 11) & 0x1F];
-      uint8_t g6 = s_gamma6[(le >> 5)  & 0x3F];
-      uint8_t b5 = s_gamma5[le & 0x1F];
-      uint16_t corr = (uint16_t)((r5 << 11) | (g6 << 5) | b5);
-      s_framePal[i] = __builtin_bswap16(corr);
-    }
-  }
-
   int y = s_yOffset + pDraw->iY + pDraw->y;
   if (y < 0 || y >= SCREEN_H) return;
 
   uint16_t* dst = static_cast<uint16_t*>(canvas.getBuffer());
   if (!dst) return;
 
-  uint16_t* pal = s_framePal;
+  uint16_t* pal = pDraw->pPalette;
   uint8_t* src = pDraw->pPixels;
   int w = pDraw->iWidth;
   int x0 = s_xOffset + pDraw->iX;
@@ -107,16 +89,6 @@ static void gifDraw(GIFDRAW* pDraw) {
 
 void initGifPlayer() {
   s_playing = false;
-  auto mapTone = [](float x) -> float {
-    float y = x + 0.25f * sinf(x * 3.1415926f) * (x - 0.22f);
-    return constrain(y, 0.0f, 1.0f);
-  };
-  for (int i = 0; i < 32; ++i) {
-    s_gamma5[i] = (uint8_t)constrain((int)lroundf(mapTone(i / 31.0f) * 31.0f), 0, 31);
-  }
-  for (int i = 0; i < 64; ++i) {
-    s_gamma6[i] = (uint8_t)constrain((int)lroundf(mapTone(i / 63.0f) * 63.0f), 0, 63);
-  }
 }
 
 bool startGifPlayback(const char* path) {

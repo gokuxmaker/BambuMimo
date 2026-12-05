@@ -20,7 +20,7 @@ public:
       auto cfg = _bus_instance.config();
       cfg.spi_host    = SPI2_HOST;
       cfg.spi_mode    = 0;
-      cfg.freq_write  = 80000000;         // 80 MHz full-speed SPI
+      cfg.freq_write  = 50000000;         // 50 MHz rock-solid hardware SPI (validated rate)
       cfg.freq_read   = 16000000;
       cfg.spi_3wire   = false;
       cfg.use_lock    = true;
