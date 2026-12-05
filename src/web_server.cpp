@@ -7,6 +7,8 @@
 #include "config.h"
 #include "dashboard_html_gz.h"
 #include "display_driver.h"
+#include "gif_player.h"
+#include "sd_storage.h"
 #include "web_assets.h"
 
 #include <ArduinoJson.h>
@@ -749,48 +751,171 @@ void initDashboardServer() {
     s_server.send(200, "text/plain", "OK");
   });
 
-  // GIF File Upload Endpoint (saves file and updates /anim.gif)
+  // GIF File Upload Endpoint (saves to SD card if mounted, else LittleFS)
   s_server.on(
       "/api/upload_gif", HTTP_POST,
       []() {
         s_server.sendHeader("Access-Control-Allow-Origin", "*");
         s_server.sendHeader("Connection", "close");
-        s_server.send(200, "text/plain", "Upload Finished");
+        s_server.send(200, "text/plain",
+                      isSdMounted() ? "Saved to SD Card" : "Saved to Flash");
       },
       []() {
         HTTPUpload &upload = s_server.upload();
         static File fsUploadFile;
         static File fsAnimCopy;
+        static bool usingSd = false;
         if (upload.status == UPLOAD_FILE_START) {
           String filename = upload.filename;
+          int slash = filename.lastIndexOf('/');
+          if (slash >= 0) filename = filename.substring(slash + 1);
+          int bslash = filename.lastIndexOf('\\');
+          if (bslash >= 0) filename = filename.substring(bslash + 1);
+          if (filename.length() == 0) filename = "anim.gif";
           if (!filename.startsWith("/")) filename = "/" + filename;
-          fsUploadFile = LittleFS.open(filename, "w");
-          fsAnimCopy = LittleFS.open("/anim.gif", "w");
+
+          usingSd = isSdMounted();
+          lockSpiBus();
+          if (usingSd) {
+            fsUploadFile = SD.open(filename, FILE_WRITE);
+            fsAnimCopy = File();
+          } else {
+            fsUploadFile = LittleFS.open(filename, "w");
+            fsAnimCopy = (filename != "/anim.gif") ? LittleFS.open("/anim.gif", "w") : File();
+          }
+          unlockSpiBus();
         } else if (upload.status == UPLOAD_FILE_WRITE) {
+          lockSpiBus();
           if (fsUploadFile) {
             fsUploadFile.write(upload.buf, upload.currentSize);
           }
           if (fsAnimCopy) {
             fsAnimCopy.write(upload.buf, upload.currentSize);
           }
+          unlockSpiBus();
         } else if (upload.status == UPLOAD_FILE_END) {
+          lockSpiBus();
           if (fsUploadFile) fsUploadFile.close();
           if (fsAnimCopy) fsAnimCopy.close();
-          Serial.printf("[GIF] Upload complete: %s and /anim.gif (%u bytes)\n",
+          unlockSpiBus();
+          Serial.printf("[GIF] Upload complete (%s): %s (%u bytes)\n",
+                        usingSd ? "SD" : "LittleFS",
                         upload.filename.c_str(), upload.totalSize);
         }
       });
 
+  // GIF Gallery List API (scans SD card and LittleFS for .gif files)
+  s_server.on("/api/gifs", HTTP_GET, []() {
+    JsonDocument doc;
+    doc["sd"] = isSdMounted();
+    doc["playing"] = isGifModeActive();
+    doc["current"] = getCurrentGifPath();
+    JsonArray arr = doc["files"].to<JsonArray>();
+
+    auto scanDir = [&](fs::FS &fs, const char *dirPath, const char *srcTag) {
+      File dir = fs.open(dirPath);
+      if (!dir || !dir.isDirectory()) return;
+      File entry = dir.openNextFile();
+      while (entry) {
+        if (!entry.isDirectory()) {
+          String name = entry.name();
+          if (!name.startsWith("/")) {
+            if (strcmp(dirPath, "/") == 0) {
+              name = "/" + name;
+            } else {
+              name = String(dirPath) + "/" + name;
+            }
+          }
+          String lower = name;
+          lower.toLowerCase();
+          if (lower.endsWith(".gif")) {
+            JsonObject o = arr.add<JsonObject>();
+            o["name"] = name;
+            o["size"] = (uint32_t)entry.size();
+            o["src"] = srcTag;
+          }
+        }
+        entry.close();
+        entry = dir.openNextFile();
+      }
+      dir.close();
+    };
+
+    if (isSdMounted()) {
+      lockSpiBus();
+      scanDir(SD, "/", "sd");
+      if (SD.exists("/gifs")) {
+        scanDir(SD, "/gifs", "sd");
+      }
+      unlockSpiBus();
+    }
+    scanDir(LittleFS, "/", "flash");
+
+    String out;
+    serializeJson(doc, out);
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    s_server.send(200, "application/json", out);
+  });
+
+  // GIF Delete API
+  s_server.on("/api/gif/delete", HTTP_POST, []() {
+    String file = s_server.arg("file");
+    if (file.length() == 0 && s_server.hasArg("plain")) {
+      JsonDocument req;
+      deserializeJson(req, s_server.arg("plain"));
+      file = req["file"] | "";
+    }
+    if (file.length() > 0 && !file.startsWith("/")) file = "/" + file;
+
+    if (isGifModeActive() && getCurrentGifPath() == file) {
+      requestStopGif();
+      delay(30);
+    }
+
+    bool deleted = false;
+    if (file.length() > 1) {
+      if (isSdMounted()) {
+        lockSpiBus();
+        if (SD.exists(file)) {
+          deleted = SD.remove(file);
+        }
+        unlockSpiBus();
+      }
+      if (!deleted && LittleFS.exists(file)) {
+        deleted = LittleFS.remove(file);
+      }
+    }
+
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    s_server.send(deleted ? 200 : 404, "text/plain", deleted ? "Deleted" : "File not found");
+  });
+
+  // SD Card Rescan / Remount API
+  s_server.on("/api/sd/rescan", HTTP_POST, []() {
+    bool ok = remountSdStorage();
+    String json = String("{\"sd\":") + (ok ? "true" : "false") + "}";
+    s_server.sendHeader("Access-Control-Allow-Origin", "*");
+    s_server.sendHeader("Connection", "close");
+    s_server.send(200, "application/json", json);
+  });
+
   // GIF Playback Controls API
   s_server.on("/api/gif/play", HTTP_POST, []() {
     String file = s_server.arg("file");
+    if (file.length() == 0 && s_server.hasArg("plain")) {
+      JsonDocument req;
+      deserializeJson(req, s_server.arg("plain"));
+      file = req["file"] | "";
+    }
     bool ok = requestPlayGif(file);
     s_server.sendHeader("Access-Control-Allow-Origin", "*");
     s_server.sendHeader("Connection", "close");
     if (ok) {
       s_server.send(200, "text/plain", "Playing GIF animation on screen");
     } else {
-      s_server.send(400, "text/plain", "No GIF found. Please upload a .gif file first!");
+      s_server.send(400, "text/plain", "No GIF found. Please upload or copy a .gif file to SD card!");
     }
   });
 

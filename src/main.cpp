@@ -15,6 +15,7 @@
 #include "config.h"
 #include "display_driver.h"
 #include "gif_player.h"
+#include "sd_storage.h"
 #include "web_server.h"
 
 // =============================================================================
@@ -59,10 +60,23 @@ void requestDisplayFlip() {
 }
 
 bool requestPlayGif(const String &path) {
-  const char *p = (path.length() > 0) ? path.c_str() : "/anim.gif";
-  if (!LittleFS.exists(p)) {
+  String p = (path.length() > 0) ? path : String("/anim.gif");
+  if (!p.startsWith("/")) p = "/" + p;
+
+  bool exists = LittleFS.exists(p);
+  if (!exists && isSdMounted()) {
+    lockSpiBus();
+    exists = SD.exists(p);
+    if (!exists && p == "/anim.gif") {
+      // Allow playing first .gif found on SD card
+      exists = true;
+    }
+    unlockSpiBus();
+  }
+  if (!exists) {
     return false;
   }
+
   s_pendingGifPath = p;
   s_pendingStopGif = false;
   s_pendingPlayGif = true;
@@ -302,7 +316,10 @@ void setup() {
   Wire.setTimeOut(5);
   touch.begin();
 
-  // Initialize Calibrated 80 MHz LovyanGFX Display
+  // Mount SD Card first (shares D8/D9/D10 SPI bus with LCD, CS=D6)
+  initSdStorage();
+
+  // Initialize Calibrated 50 MHz LovyanGFX Display
   lcd.init();
   lcd.setRotation(s_displayFlipped ? 3 : 1);
   lcd.setBrightness(255);
@@ -547,7 +564,9 @@ void loop() {
       break;
     }
 
-    // Push Frame to Display via 80 MHz SPI DMA
+    // Push Frame to Display via 50 MHz SPI DMA (with SPI bus arbitration)
+    lockSpiBus();
     canvas.pushSprite(0, 0);
+    unlockSpiBus();
   }
 }

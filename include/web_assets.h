@@ -636,16 +636,23 @@ textarea{resize:vertical;min-height:65px}
       </div>
 
       <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,0.06);padding-top:14px">
-        <label>Animated GIF Player (320x172)</label>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <label style="margin:0">Animated GIF Player &amp; Gallery (320x172)</label>
+          <span id="gifStorageBadge" style="font-size:11px;font-weight:700;color:var(--cyan)">CHECKING...</span>
+        </div>
         <form id="gifForm" style="display:flex;gap:8px;margin-bottom:10px">
           <input type="file" id="gifInput" accept=".gif" style="flex:1">
           <button type="submit" class="btn secondary">Upload GIF</button>
         </form>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="btn" style="flex:1;background:var(--green);color:#000;font-weight:700" onclick="playGifOnDevice()">Play GIF on Screen</button>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button type="button" class="btn" style="flex:1;background:var(--green);color:#000;font-weight:700" onclick="playGifOnDevice()">Play Default GIF</button>
           <button type="button" class="btn secondary" style="flex:1" onclick="stopGifOnDevice()">Back to Eyes</button>
+          <button type="button" class="btn secondary" onclick="rescanSdGallery()">Refresh</button>
         </div>
-        <p id="gifStatus" style="font-size:12px;margin-top:8px;color:var(--muted);text-align:center">Upload or select a GIF to play</p>
+        <div id="gifGallery" style="max-height:210px;overflow-y:auto;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px;background:var(--input-bg)">
+          <p style="font-size:12px;color:var(--muted);text-align:center">Loading saved GIFs...</p>
+        </div>
+        <p id="gifStatus" style="font-size:12px;margin-top:8px;color:var(--muted);text-align:center">Upload or copy .gif files to SD card</p>
       </div>
     </div>
   </div>
@@ -926,7 +933,81 @@ async function selectBoundDevice(serial){
   updateTelemetry();
 }
 
-// GIF Upload & Playback Controls
+// GIF Upload, Gallery & Playback Controls
+async function loadGifGallery(){
+  const box = document.getElementById('gifGallery');
+  const badge = document.getElementById('gifStorageBadge');
+  try{
+    const res = await fetch('/api/gifs');
+    const d = await res.json();
+    badge.textContent = d.sd ? 'SD CARD READY' : 'INTERNAL FLASH';
+    badge.style.color = d.sd ? 'var(--green)' : 'var(--amber)';
+
+    const files = d.files || [];
+    if(!files.length){
+      box.innerHTML = '<p style="font-size:12px;color:var(--muted);text-align:center;padding:10px 0">No .gif files found. Upload one or copy .gif files to your SD card.</p>';
+      return;
+    }
+    box.innerHTML = '';
+    files.forEach(f=>{
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,0.06)';
+      const kb = (f.size / 1024).toFixed(1);
+      const isActive = d.playing && d.current === f.name;
+
+      const info = document.createElement('div');
+      info.style.cssText = 'min-width:0;flex:1';
+      const title = document.createElement('div');
+      title.style.cssText = 'font-size:13px;font-weight:700;color:' + (isActive ? 'var(--green)' : '#fff') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      title.textContent = f.name.replace(/^\//, '');
+      const meta = document.createElement('div');
+      meta.style.cssText = 'font-size:11px;color:var(--muted)';
+      meta.textContent = `${kb} KB | ${(f.src || 'sd').toUpperCase()}` + (isActive ? ' | PLAYING' : '');
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const btns = document.createElement('div');
+      btns.style.cssText = 'display:flex;gap:6px;flex-shrink:0';
+      const playBtn = document.createElement('button');
+      playBtn.type = 'button';
+      playBtn.className = 'btn';
+      playBtn.style.cssText = 'padding:5px 10px;font-size:12px;background:var(--green);color:#000;font-weight:700';
+      playBtn.textContent = 'Play';
+      playBtn.onclick = ()=>playGifOnDevice(f.name);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn secondary';
+      delBtn.style.cssText = 'padding:5px 9px;font-size:12px;color:var(--red)';
+      delBtn.textContent = 'Del';
+      delBtn.onclick = ()=>deleteGifFile(f.name);
+
+      btns.appendChild(playBtn);
+      btns.appendChild(delBtn);
+      row.appendChild(info);
+      row.appendChild(btns);
+      box.appendChild(row);
+    });
+  }catch(e){
+    box.innerHTML = '<p style="font-size:12px;color:var(--red);text-align:center">Failed to load gallery</p>';
+  }
+}
+
+async function rescanSdGallery(){
+  const statusEl = document.getElementById('gifStatus');
+  statusEl.textContent = 'Scanning SD card...';
+  statusEl.style.color = 'var(--cyan)';
+  try{
+    await fetch('/api/sd/rescan', {method:'POST'});
+    await loadGifGallery();
+    statusEl.textContent = 'Gallery refreshed.';
+    statusEl.style.color = 'var(--green)';
+  }catch(e){
+    statusEl.textContent = 'Rescan failed: ' + e;
+    statusEl.style.color = 'var(--red)';
+  }
+}
+
 document.getElementById('gifForm').onsubmit = async(e)=>{
   e.preventDefault();
   const file = document.getElementById('gifInput').files[0];
@@ -937,24 +1018,41 @@ document.getElementById('gifForm').onsubmit = async(e)=>{
   const fd = new FormData();
   fd.append('file', file);
   try{
-    await fetch('/api/upload_gif', {method:'POST', body: fd});
-    statusEl.textContent = 'Uploaded ' + file.name + '! Click "Play GIF on Screen" to show.';
+    const res = await fetch('/api/upload_gif', {method:'POST', body: fd});
+    statusEl.textContent = (await res.text()) + ': ' + file.name;
     statusEl.style.color = 'var(--green)';
+    loadGifGallery();
   }catch(err){
     statusEl.textContent = 'Upload failed: ' + err;
     statusEl.style.color = 'var(--red)';
   }
 };
 
-async function playGifOnDevice(){
+async function playGifOnDevice(filePath){
   const statusEl = document.getElementById('gifStatus');
-  statusEl.textContent = 'Switching screen to GIF animation...';
+  statusEl.textContent = 'Starting GIF playback...';
   statusEl.style.color = 'var(--green)';
   try{
-    const res = await fetch('/api/gif/play', {method:'POST'});
+    const url = filePath ? ('/api/gif/play?file=' + encodeURIComponent(filePath)) : '/api/gif/play';
+    const res = await fetch(url, {method:'POST'});
     statusEl.textContent = await res.text();
+    loadGifGallery();
   }catch(e){
     statusEl.textContent = 'Error: ' + e;
+    statusEl.style.color = 'var(--red)';
+  }
+}
+
+async function deleteGifFile(filePath){
+  if(!confirm('Delete ' + filePath + '?')) return;
+  const statusEl = document.getElementById('gifStatus');
+  try{
+    const res = await fetch('/api/gif/delete?file=' + encodeURIComponent(filePath), {method:'POST'});
+    statusEl.textContent = await res.text();
+    statusEl.style.color = 'var(--muted)';
+    loadGifGallery();
+  }catch(e){
+    statusEl.textContent = 'Delete error: ' + e;
     statusEl.style.color = 'var(--red)';
   }
 }
@@ -966,11 +1064,13 @@ async function stopGifOnDevice(){
   try{
     const res = await fetch('/api/gif/stop', {method:'POST'});
     statusEl.textContent = await res.text();
+    loadGifGallery();
   }catch(e){
     statusEl.textContent = 'Error: ' + e;
     statusEl.style.color = 'var(--red)';
   }
 }
+loadGifGallery();
 
 // WLED-Style OTA Updater
 function performOta(){
